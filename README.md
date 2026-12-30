@@ -1,5 +1,7 @@
 # Cost-Sensitive SMS Triage & Domain-Shift Evaluation
 
+**English** | [简体中文](README.zh-CN.md)
+
 [![CI](https://github.com/tailenianao/sms-triage-eval/actions/workflows/ci.yml/badge.svg)](https://github.com/tailenianao/sms-triage-eval/actions/workflows/ci.yml)
 
 A reproducible study of **operating-point decisions under asymmetric error costs** — and of why model choice and probability calibration cannot be separated from the target domain. It compares a trained classical model (TF-IDF + Multinomial Naive Bayes) against a zero-shot LLM (`deepseek-flash` API, thinking disabled) on **identical data splits, cost functions, and evaluation probes**.
