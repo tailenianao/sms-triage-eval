@@ -120,11 +120,34 @@ Computed deterministically from `llm_cache.jsonl` by `scripts/analyze_llm_fp.py`
 
 The model's verbalised `0.85` bucket is empirically 20% spam on this dataset — direct evidence of coarse, non-calibrated confidence estimates (and near-zero separation between `0.35` and `0.85` buckets: 6.25% vs 20.0%).
 
-### Testing the corrected label hypothesis: prompt ablation (script ready, live run pending)
+### Prompt ablation result: label-aligned v3 (executed live via API — post-hoc ablation)
 
-Because error inspection shows prompt v2 penalises interpersonal/chain-forward content that UCI labels ham while under-penalising non-deceptive commercial promos, we provide `scripts/run_prompt_ablation.py` (`prompt_version = llm-triage-v3-ucilabel`) that states an explicit label convention covering both directions. It uses a **separate cache file** (`results/llm_ablation_cache.jsonl`, gitignored) so v2 results are never overwritten, and automatically writes a side-by-side v2 vs v3 comparison into `results/llm_ablation_metrics.json`.
+We ran `scripts/run_prompt_ablation.py --val-size 200` against `deepseek-flash` (thinking disabled, prompt version `llm-triage-v3-ucilabel`). It explicitly classifies (i) non-deceptive commercial promotions as `spam` and (ii) non-commercial interpersonal messages (including romantic/explicit texts and chain greetings that request neither money nor data) as `ham`. Full run: **769/769 test, 200/200 validation, 96/96 local probes scored, 0 parse failures**. Smoke-test items (60 test + 60 val) were subsets of the full run and were served from the separate v3 cache without re-billing (**1,065 unique API messages total**). Raw metrics: `results/llm_ablation_metrics.json`.
 
-> **Leakage / interpretation discipline:** v3's prompt wording was authored *after* inspecting v2's UCI error patterns. Therefore v3's UCI test score is an **exploratory post-hoc ablation, NOT an untouched held-out test result**. We report it alongside validation and local probes and label it explicitly as prompt-sensitivity analysis.
+**UCI test comparison (n = 769):**
+
+| Prompt | Operating threshold | Macro-F1 | Spam precision | Spam recall | FP | FN | Expected cost |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| v2 (scam / deceptive-marketing framing) | Fixed 0.5 | 0.8639 | 0.6429 | 0.9574 | 50 | 4 | 254 |
+| **v3 (label-aligned)** | Fixed 0.5 | **0.9277** | **0.7982** | **0.9681** | **23** | **3** | **118** |
+| v2 | Fixed 5/6 (0.8333) | 0.8705 | 0.6772 | 0.9149 | 41 | 8 | 213 |
+| **v3 (label-aligned)** | Fixed 5/6 (0.8333) | **0.9536** | **0.8750** | **0.9681** | **13** | **3** | **68** |
+| v2 (val-selected threshold) | 0.91 (on 200 val) | 0.9149 | 0.9359 | 0.7766 | 5 | 21 | 46 |
+| **v3 (val-selected threshold)** | 0.91 (on 200 val) | **0.9487** | **0.9756** | **0.8511** | **2** | **14** | **24** |
+
+**Local synthetic probe comparison (macro-F1 and weighted cost):**
+
+| Local probe group | v2 @ 5/6 | v3 @ 5/6 | v3 @ 0.91 |
+|---|---:|---:|---:|
+| Malaysian context (n=48) | **1.0000 (0)** | 0.9577 (10) — 2 FP | **1.0000 (0)** |
+| F&B owner orders (n=24) | **1.0000 (0)** | **1.0000 (0)** | **1.0000 (0)** |
+| Short & adversarial (n=24) | **1.0000 (0)** | 0.9577 (5) — 1 FP | **1.0000 (0)** |
+| **All local probes (n=96)** | **1.0000 (0)** | 0.9677 (15) — 3 FP, 0 FN | **1.0000 (0)** |
+
+1. **Label-alignment hypothesis confirmed on UCI — genuine separation gain, not just threshold shifting:** At fixed 5/6, macro-F1 jumps **0.8705 → 0.9536** (+0.0831) and expected cost drops **213 → 68** (−68.1%, ~3.1×), with *both* FP (41 → 13) and FN (8 → 3) falling. Crucially, even at the *identical* threshold **0.91** for both prompts, v3 dominates v2 on every metric (FP **5 → 2**, FN **21 → 14**, macro-F1 **0.9149 → 0.9487**, cost **46 → 24**). Better score ranking — not only a moved operating point — closed most of the UCI label gap.
+2. **Domain-specific side effect on local probes — label definitions encode business policy:** Broadening spam to include commercial promotions introduced **3 ham false positives** on local probes at fixed 5/6 (2 Malaysian-context, 1 short/adversarial) while keeping spam recall at **100% (38/38)**; local macro-F1 moved from 1.0000 to **0.9677** (cost 0 → 15). Validation-tuned threshold 0.91 recovered **1.0000 / cost 0** on these probes. Because n=96 probes are synthetic and small, treat the count as directional — but it cleanly illustrates how widening the spam definition trades precision on borderline commercial ham.
+3. **Classical baseline context unchanged:** Validation min expected cost also dropped from **15** (v2) to **2** (v3) on the same 200 validation messages. On UCI test, untouched classical NB still leads at **0.9781 macro-F1 / cost 7** (5/6) with zero API calls — and NB's hyperparameters never inspected test errors.
+4. **Interpretation boundary (no test-leakage laundering):** Prompt v3's wording was authored *after* inspecting v2's UCI error patterns. These v3 UCI test numbers are **exploratory post-hoc ablation results showing label-definition sensitivity**, **not** an untouched held-out test score. A confirmatory test would require locking a prompt on validation-only evidence before scoring a fresh, unseen SMS dataset.
 
 ---
 
@@ -156,7 +179,7 @@ Because error inspection shows prompt v2 penalises interpersonal/chain-forward c
 | Classical TF-IDF + NB, GD logistic, baselines | `scripts/run_experiments.py` | **Executed & verified** (seed 42, local run + pytest 22/22 + GitHub Actions CI green). |
 | Zero-shot LLM (`deepseek-flash`) | `scripts/run_llm_baseline.py` | **Executed & verified** on full UCI test (n=769), 200 validation, and 96 local probes via official API (0 parse failures). `results/llm_metrics.json` committed. |
 | LLM FP error anatomy (offline) | `scripts/analyze_llm_fp.py` | **Executed & verified** from local `llm_cache.jsonl` (0 API calls). Output `results/llm_fp_analysis.json` committed. |
-| Label-aligned prompt ablation (v3) | `scripts/run_prompt_ablation.py` | Script complete and unit-tested with mocked transports. **Live API run not yet executed** — run locally to test whether explicit label alignment closes the UCI FP gap. |
+| Label-aligned prompt ablation (v3) | `scripts/run_prompt_ablation.py` | **Executed & verified** via official API on 769 test, 200 val, 96 probes (0 parse failures). `results/llm_ablation_metrics.json` committed; explicitly reported as post-hoc ablation. |
 | Sentence embeddings + logistic regression | `scripts/run_embedding_baseline.py` | Script provided; evaluation logic unit-tested. **Live transformer inference not yet executed** (run locally — downloads ~90 MB model from Hugging Face on first run). |
 
 ### Reproduce or extend the LLM run yourself
@@ -209,6 +232,7 @@ sms-triage-eval/
 │   ├── metrics.json                   # Verified classical benchmark results (seed 42)
 │   ├── llm_metrics.json               # Verified live LLM API results (deepseek-flash, full test)
 │   ├── llm_fp_analysis.json           # Verified offline error anatomy of the 50 UCI false positives
+│   ├── llm_ablation_metrics.json      # Verified live API results for v3 label-aligned prompt ablation (post-hoc)
 │   └── *.csv                          # CV grid, learning-rate sweep, validation threshold sweep
 ├── scripts/
 │   ├── download_data.py               # Downloads official UCI archive, verifies counts & SHA-256
@@ -237,7 +261,7 @@ sms-triage-eval/
 4. **No sender or URL features:** Text-only classification; real spam defense uses sender reputation and URL/domain signals.
 
 ## Origin and AI Disclosure
-This repository began as an introductory machine-learning course exercise originally built with an LLM coding agent and audited by the author. For public release, it was **independently re-architected** into a modular `src/` package with rewritten code structure, a freshly authored 96-item synthetic probe set, new documentation, unit tests, CI automation, and new LLM/Gradio components. AI coding tools assisted with refactoring and drafting. Classical results were produced deterministically by `scripts/run_experiments.py` (seed 42). The `deepseek-flash` results in `results/llm_metrics.json` were produced by running `scripts/run_llm_baseline.py --val-size 200` against the official DeepSeek API (`thinking` disabled) on the author's own machine. All unit tests pass locally and in GitHub Actions CI.
+This repository began as an introductory machine-learning course exercise originally built with an LLM coding agent and audited by the author. For public release, it was **independently re-architected** into a modular `src/` package with rewritten code structure, a freshly authored 96-item synthetic probe set, new documentation, unit tests, CI automation, and new LLM/Gradio components. AI coding tools assisted with refactoring and drafting. Classical results were produced deterministically by `scripts/run_experiments.py` (seed 42). The `deepseek-flash` results in `results/llm_metrics.json` were produced by running `scripts/run_llm_baseline.py --val-size 200` against the official DeepSeek API (`thinking` disabled) on the author's own machine. The `llm-triage-v3-ucilabel` results in `results/llm_ablation_metrics.json` were produced on the author's machine via `scripts/run_prompt_ablation.py --val-size 200` and are explicitly labelled as post-hoc prompt-sensitivity ablation. All unit tests pass locally and in GitHub Actions CI.
 
 ## License and Citation
 - **Code:** MIT License (see `LICENSE`).
