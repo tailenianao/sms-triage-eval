@@ -184,33 +184,28 @@ python app.py                      # 启动 Gradio 交互演示 http://127.0.0.1
 | 标签对齐提示词消融（v3） | `scripts/run_prompt_ablation.py` | **已实跑并验证**：官方 API 跑完 769 测试、200 验证、96 探针（0 解析失败）。`results/llm_ablation_metrics.json` 已入库；明确标注为事后消融（post-hoc ablation）。 |
 | 句向量嵌入 + 逻辑回归（Sentence Embeddings） | `scripts/run_embedding_baseline.py` | 脚本已提供，评估逻辑通过合成向量单测。**尚未执行真实模型推理**（本地运行首次会从 Hugging Face 下载约 90 MB 模型）。 |
 
-### 自己在本地复现或扩展 LLM 实验
+### 自己复现 LLM 实验
 
-Windows PowerShell 命令（macOS / Linux bash 用户把 `$env:VAR="value"` 换成 `export VAR="value"`）：
+适用于支持 `response_format: {"type": "json_object"}` 和 `thinking` 请求参数的 OpenAI 兼容 `/chat/completions` 端点（已在 DeepSeek 上实测验证；其他供应商可能需要调整 `scripts/run_llm_baseline.py` 中的 `build_request_body`）。
 
 ```powershell
-# 选项 A — DeepSeek
+# Windows PowerShell（macOS / Linux bash 用 export VAR="value"）
 $env:LLM_API_KEY="sk-your-key-here"
 $env:LLM_BASE_URL="https://api.deepseek.com"
 $env:LLM_MODEL="deepseek-flash"
 
-# 选项 B — Kimi 国际版（替换上面的三行环境变量）
-# $env:LLM_BASE_URL="https://api.moonshot.ai/v1"
-# $env:LLM_MODEL="kimi-k3.1-pro"
-
-# 预算安全的冒烟测试（约 60 测试 + 60 验证 + 96 探针；默认关闭思考模式）
+# 1. 先冒烟测试，再跑全量基线（生成 results/llm_metrics.json）
 python scripts/run_llm_baseline.py --limit 60 --val-size 60
-
-# 全量运行（自动复用磁盘缓存，已打分过的样本绝不重复扣费；加 --thinking 可测思考链模式）
 python scripts/run_llm_baseline.py --val-size 200
 
-# 从你的本地缓存离线复现误报解剖分析（0 API 调用，不需要 API Key）
+# 2. 基于本地 results/llm_cache.jsonl 离线做误报解剖（0 API 调用，无需 Key）
 python scripts/analyze_llm_fp.py
 
-# 运行 v3 标签对齐提示词消融（使用独立缓存文件；先冒烟测试，再跑全量测试）
-python scripts/run_prompt_ablation.py --limit 60 --val-size 60
+# 3. 标签对齐 v3 提示词消融（独立缓存与输出文件；绝不改动 v2 结果）
 python scripts/run_prompt_ablation.py --val-size 200
 ```
+
+模型响应缓存在本地磁盘上，缓存键包含模型名、提示词版本和思考模式开关，重跑会自动断点续传、绝不重复扣费已完成的请求。API Key 仅从环境变量读取，绝不写入任何输出文件。
 
 ---
 
