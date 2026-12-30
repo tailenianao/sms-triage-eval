@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="980" height="420" viewBox="0 0 980 420" font-family="DejaVu Sans, Arial, sans-serif">
+<rect width="980" height="420" fill="white"/>
+<text x="490.0" y="28" font-size="15" text-anchor="middle" fill="#222" font-weight="bold">Classical NB vs. zero-shot LLM (deepseek-flash): opposite winners by domain</text>
+<text x="255" y="62" font-size="13" text-anchor="middle" fill="#222" font-weight="bold">Macro-F1 at fixed 5/6 threshold</text>
+<line x1="50" y1="350.0" x2="465" y2="350.0" stroke="#e2e8f0" stroke-dasharray="3,3"/>
+<text x="42" y="354" font-size="10" text-anchor="end" fill="#222" font-weight="normal">0.00</text>
+<line x1="50" y1="283.8" x2="465" y2="283.8" stroke="#e2e8f0" stroke-dasharray="3,3"/>
+<text x="42" y="287.75" font-size="10" text-anchor="end" fill="#222" font-weight="normal">0.25</text>
+<line x1="50" y1="217.5" x2="465" y2="217.5" stroke="#e2e8f0" stroke-dasharray="3,3"/>
+<text x="42" y="221.5" font-size="10" text-anchor="end" fill="#222" font-weight="normal">0.50</text>
+<line x1="50" y1="151.2" x2="465" y2="151.2" stroke="#e2e8f0" stroke-dasharray="3,3"/>
+<text x="42" y="155.25" font-size="10" text-anchor="end" fill="#222" font-weight="normal">0.75</text>
+<line x1="50" y1="85.0" x2="465" y2="85.0" stroke="#e2e8f0" stroke-dasharray="3,3"/>
+<text x="42" y="89.0" font-size="10" text-anchor="end" fill="#222" font-weight="normal">1.00</text>
+<rect x="95" y="90.8" width="50" height="259.2" fill="#2B6CB0"/>
+<rect x="153" y="119.3" width="50" height="230.7" fill="#2F855A"/>
+<text x="120" y="84.80780239152824" font-size="11" text-anchor="middle" fill="#222" font-weight="normal">0.978</text>
+<text x="178" y="113.30759267085139" font-size="11" text-anchor="middle" fill="#222" font-weight="normal">0.871</text>
+<text x="149" y="372" font-size="11" text-anchor="middle" fill="#222" font-weight="normal">UCI test (in-domain)</text>
+<rect x="280" y="172.0" width="50" height="178.0" fill="#2B6CB0"/>
+<rect x="338" y="85.0" width="50" height="265.0" fill="#2F855A"/>
+<text x="305" y="165.953125" font-size="11" text-anchor="middle" fill="#222" font-weight="normal">0.672</text>
+<text x="363" y="79.0" font-size="11" text-anchor="middle" fill="#222" font-weight="normal">1.000</text>
+<text x="334" y="372" font-size="11" text-anchor="middle" fill="#222" font-weight="normal">Malaysian probes</text>
+<text x="95" y="405" font-size="11" text-anchor="start" fill="#2B6CB0" font-weight="bold">NB (TF-IDF, trained)</text><text x="245" y="405" font-size="11" text-anchor="start" fill="#2F855A" font-weight="bold">LLM (zero-shot)</text>
+<text x="735" y="62" font-size="13" text-anchor="middle" fill="#222" font-weight="bold">Expected cost (5*FP + FN) at 5/6</text>
+<line x1="540" y1="350.0" x2="950" y2="350.0" stroke="#e2e8f0" stroke-dasharray="3,3"/>
+<text x="532" y="354.0" font-size="10" text-anchor="end" fill="#222" font-weight="normal">0</text>
+<line x1="540" y1="299.0" x2="950" y2="299.0" stroke="#e2e8f0" stroke-dasharray="3,3"/>
+<text x="532" y="303.03846153846155" font-size="10" text-anchor="end" fill="#222" font-weight="normal">50</text>
+<line x1="540" y1="248.1" x2="950" y2="248.1" stroke="#e2e8f0" stroke-dasharray="3,3"/>
+<text x="532" y="252.07692307692307" font-size="10" text-anchor="end" fill="#222" font-weight="normal">100</text>
+<line x1="540" y1="197.1" x2="950" y2="197.1" stroke="#e2e8f0" stroke-dasharray="3,3"/>
+<text x="532" y="201.11538461538464" font-size="10" text-anchor="end" fill="#222" font-weight="normal">150</text>
+<line x1="540" y1="146.2" x2="950" y2="146.2" stroke="#e2e8f0" stroke-dasharray="3,3"/>
+<text x="532" y="150.15384615384613" font-size="10" text-anchor="end" fill="#222" font-weight="normal">200</text>
+<line x1="540" y1="95.2" x2="950" y2="95.2" stroke="#e2e8f0" stroke-dasharray="3,3"/>
+<text x="532" y="99.19230769230768" font-size="10" text-anchor="end" fill="#222" font-weight="normal">250</text>
+<rect x="585" y="342.9" width="50" height="7.1" fill="#2B6CB0"/>
+<rect x="643" y="132.9" width="50" height="217.1" fill="#2F855A"/>
+<text x="610" y="336.86538461538464" font-size="11" text-anchor="middle" fill="#222" font-weight="normal">7</text>
+<text x="668" y="126.90384615384616" font-size="11" text-anchor="middle" fill="#222" font-weight="normal">213</text>
+<text x="639" y="372" font-size="11" text-anchor="middle" fill="#222" font-weight="normal">UCI test (n=769)</text>
+<rect x="770" y="315.3" width="50" height="34.7" fill="#2B6CB0"/>
+<rect x="828" y="350.0" width="50" height="0.0" fill="#2F855A"/>
+<text x="795" y="309.34615384615387" font-size="11" text-anchor="middle" fill="#222" font-weight="normal">34</text>
+<text x="853" y="344.0" font-size="11" text-anchor="middle" fill="#222" font-weight="normal">0</text>
+<text x="824" y="372" font-size="11" text-anchor="middle" fill="#222" font-weight="normal">Local probes (n=96)</text>
+<text x="540" y="405" font-size="10" text-anchor="start" fill="#718096" font-weight="normal">Lower cost bar = better under 5:1 ratio</text>
+</svg>
