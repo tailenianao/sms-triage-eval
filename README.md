@@ -2,195 +2,149 @@
 
 [![CI](https://github.com/tailenianao/sms-triage-eval/actions/workflows/ci.yml/badge.svg)](https://github.com/tailenianao/sms-triage-eval/actions/workflows/ci.yml)
 
-A reproducible text-classification study of **operating-point decisions under asymmetric error costs** — and of how badly a model's held-out benchmark score can overstate its usefulness on a different language/register domain.
+A reproducible study of **operating-point decisions under asymmetric error costs** — and of why model choice and probability calibration cannot be separated from the target domain. It compares a trained classical model (TF-IDF + Multinomial Naive Bayes) against a zero-shot LLM (`deepseek-flash` API, thinking disabled) on **identical data splits, cost functions, and evaluation probes**.
 
-Most spam-filter demos stop at a high accuracy number. This project asks four harder questions:
+**Headline finding — opposite winners in different domains:**
 
-1. Why is **87.8% accuracy** trivial to fake on imbalanced SMS data?
-2. How does a **5:1 error-cost ratio** translate into a decision threshold ($P(\text{spam})$ cut-off), and what does that cost on unseen data?
-3. Does a model that scores **0.9781 macro-F1** on UCI spam survive Malaysian-context messages (Manglish / Malay / RM prices)? (Spoiler: **no** — it drops to **0.7922 macro-F1** on local synthetic probes.)
-4. When a linear probabilistic model flags a Malay loan-scam message correctly, is it actually understanding Malay words? Feature log-odds decomposition on that example shows the strongest single cue is the numeric fragment **`000`**, not Malay words like `pinjaman`.
+- On **in-domain UCI test data** (n = 769), trained TF-IDF + Naive Bayes wins decisively: **0.9781 macro-F1** with **0/675 ham misfiles** (expected cost **7** at threshold 5/6), versus **0.8705 macro-F1** and **41 ham misfiles** (cost **213**) for zero-shot `deepseek-flash` at the same fixed 5/6 threshold.
+- On **Malaysian-context evaluation probes** (Manglish / Malay / RM prices), the zero-shot LLM wins completely at threshold 5/6: **1.0000 macro-F1, 100% spam recall, 0/28 ham misfiles (cost 0)**, versus **0.6719 macro-F1** and **11/20 local scams missed** for Naive Bayes.
 
-![Domain shift from UCI test to synthetic local probes](figures/fig4_domain_gap.svg)
+![Naive Bayes vs zero-shot LLM across domains](figures/fig5_nb_vs_llm.svg)
+
+> **Critical caveat on the local probe result:** the 96 local probes are **LLM-authored synthetic messages**, not real user-collected SMS. A modern LLM may recognise LLM-written synthetic scams more easily because they share prototypical phrasing ("synthetic-style familiarity"), so `1.0000` on synthetic probes is **not** a production accuracy guarantee. What the contrast still demonstrates cleanly is Naive Bayes's brittle vocabulary dependence on unseen Malay terms — and how benchmark choice reverses the model ranking.
 
 ---
 
-## TL;DR Results (verified by running `scripts/run_experiments.py`, seed 42)
+## Quickstart (Classical Model — Fully Local)
 
-**Held-out UCI test** (n = 769: 675 ham, 94 spam; disjoint from training after punctuation-normalised deduplication):
+Requires Python 3.10+.
+
+```bash
+python -m venv .venv
+source .venv/bin/activate          # Windows PowerShell: .venv\Scripts\Activate.ps1
+pip install -r requirements-dev.txt
+pip install -e .
+python scripts/download_data.py
+python scripts/run_experiments.py  # ~30s, seed 42
+python -m pytest                   # 19 offline unit tests
+python app.py                      # Interactive Gradio demo at http://127.0.0.1:7860
+```
+
+Binary model pickles are excluded via `.gitignore`. On first run, `python app.py` automatically downloads the official UCI dataset, fits the NB model (~5–10 seconds), and caches `artifacts/triage_nb.joblib` locally.
+
+---
+
+## 1. Classical Baseline Results (verified locally, seed 42)
+
+**Held-out UCI test** (n = 769: 675 ham, 94 spam; deduplicated before stratified split into 3591/770/769):
 
 | Model | Threshold | Accuracy | Macro-F1 | Spam recall | Ham misfiled (FP) | Expected cost ($5\cdot FP + 1\cdot FN$) |
 |---|---:|---:|---:|---:|---:|---:|
 | Majority class (always ham) | — | 87.78% | 0.4675 | 0.0000 | 0 / 675 | 94 |
 | Keyword rules (15 regex patterns) | rule hit | 90.38% | 0.6604 | 0.2340 | 2 / 675 | 82 |
 | Full-batch GD logistic regression | 0.5 (val-selected lr=10) | 97.53% | 0.9375 | 0.8085 | 1 / 675 | 23 |
-| **TF-IDF + Multinomial NB (this model)** | **5/6 ≈ 0.833** | **99.09%** | **0.9781** | **0.9255** | **0 / 675** | **7** |
+| **TF-IDF + Multinomial NB** | **5/6 ≈ 0.833** | **99.09%** | **0.9781** | **0.9255** | **0 / 675** | **7** |
 | TF-IDF + Multinomial NB | 0.5 | 98.96% | 0.9753 | 0.9362 | 2 / 675 | 16 |
 
-*Test macro-F1 95% bootstrap CI (1,000 resamples): **[0.9597, 0.9935]**. Repeated 5-fold CV on train (5 repeats × 5 folds): **0.9720 ± 0.0074** macro-F1.*
+*Test macro-F1 95% bootstrap CI (1,000 resamples): **[0.9597, 0.9935]**. Repeated 5-fold CV on train: **0.9720 ± 0.0074** macro-F1. Selected features via 5-fold CV on train: `word_char` + `alpha = 0.1` (CV macro-F1 0.9746, short-ham misfile rate 0.36%).*
 
-**Unseen synthetic local probes** (n = 96: 58 ham, 38 spam; never used in training or selection; 0 text overlap with UCI):
+**Local synthetic probes — classical NB at threshold 5/6:**
 
-| Local probe group | Threshold | Macro-F1 | Spam recall | Ham misfiled | Expected cost |
-|---|---:|---:|---:|---:|---:|
-| All local probes (n=96) | 5/6 | **0.7922** | 0.6316 (24/38) | 4 / 58 | 34 |
-| All local probes (n=96) | 0.5 | 0.7653 | 0.6579 (25/38) | 8 / 58 | 53 |
-| Malaysian context (n=48) | 5/6 | 0.6719 | 0.4500 (9/20) | 3 / 28 | 26 |
-| F&B owner orders (n=24) | 5/6 | 0.9545 | 1.0000 (8/8) | 1 / 16 | 5 |
-| Short & adversarial (n=24) | 5/6 | 0.8634 | 0.7000 (7/10) | 0 / 14 | 3 |
-| Logistic (GD) on all local probes | 0.5 | 0.5501 | 0.1842 (7/38) | 0 / 58 | — |
+| Local probe group | Macro-F1 | Spam recall | Ham misfiled | Expected cost |
+|---|---:|---:|---:|---:|
+| All local probes (n=96: 58 ham, 38 spam) | **0.7922** | 0.6316 (24/38) | 4 / 58 | 34 |
+| Malaysian context (n=48) | 0.6719 | 0.4500 (9/20) | 3 / 28 | 26 |
+| F&B owner orders (n=24) | 0.9545 | 1.0000 (8/8) | 1 / 16 | 5 |
+| Short & adversarial (n=24) | 0.8634 | 0.7000 (7/10) | 0 / 14 | 3 |
 
-> **Important provenance note on local probes:** these 96 messages are **synthetic LLM-authored stress-test items**, not real SMS collected from users. They measure behaviour on specific scenario patterns, not population-level accuracy on real Malaysian inboxes.
+![Domain shift from UCI test to synthetic local probes](figures/fig4_domain_gap.svg)
 
 ---
 
-## Quickstart
+## 2. Zero-Shot LLM vs. Classical NB (Real API Run — Executed & Verified)
 
-Requires Python 3.10+.
+**Model & run configuration:** `deepseek-flash` via `https://api.deepseek.com`, **thinking disabled** (`thinking: {"type": "disabled"}`), `temperature = 0`, JSON-object output (`response_format: {"type": "json_object"}`), prompt version `llm-triage-v2`. SMS text is passed JSON-encoded inside an untrusted-data instruction with an explicit rule never to obey embedded instructions. Full run: **769/769 test messages scored (0 parse failures)**, **200/200 validation messages scored**, **96/96 local probes scored**, cached in `results/llm_cache.jsonl` (gitignored) and summarised in `results/llm_metrics.json`.
 
-```bash
-# 1. Install dependencies
-python -m venv .venv
-source .venv/bin/activate          # Windows: .venv\Scripts\activate
-pip install -r requirements-dev.txt
-pip install -e .
+### Head-to-head on held-out UCI test (n = 769)
 
-# 2. Fetch UCI data from the official source and verify counts/SHA-256
-python scripts/download_data.py
+| Model | Operating threshold | Macro-F1 | Spam precision | Spam recall | Ham misfiled (FP) | Expected cost |
+|---|---:|---:|---:|---:|---:|---:|
+| NB | Fixed 5/6 (0.8333) | **0.9781** | **1.0000** | 0.9255 | **0 / 675** | **7** |
+| LLM zero-shot | Fixed 0.5 | 0.8639 | 0.6429 | **0.9574** | 50 / 675 | 254 |
+| LLM zero-shot | Fixed 5/6 (0.8333) | 0.8705 | 0.6772 | 0.9149 | 41 / 675 | 213 |
+| LLM zero-shot | Validation-min-cost **0.91** (tuned on 200 val only) | 0.9149 | 0.9359 | 0.7766 | 5 / 675 | 46 |
 
-# 3. Run all experiments, tests, and generate figures + metrics.json + model artifact (~30s)
-python scripts/run_experiments.py
-python -m pytest
+### Head-to-head on local probes at fixed 5/6 threshold
 
-# 4. Launch the interactive Gradio demo at http://127.0.0.1:7860
-python app.py
-```
+| Local probe group | NB macro-F1 (cost) | LLM zero-shot macro-F1 (cost) |
+|---|---:|---:|
+| All local probes (n=96) | 0.7922 (34) | **1.0000 (0)** |
+| Malaysian context (n=48) | 0.6719 (26) | **1.0000 (0)** |
+| F&B owner orders (n=24) | 0.9545 (5) | **1.0000 (0)** |
+| Short & adversarial incl. prompt-injection strings (n=24) | 0.8634 (3) | **1.0000 (0)** |
 
-Binary model pickles are excluded via `.gitignore` rather than committed. On first run, `python app.py` automatically downloads the official UCI dataset (if missing), fits the NB model (~5–10 seconds total), and caches `artifacts/triage_nb.joblib` locally. Running `python scripts/run_experiments.py` first builds the CV-selected model (`word_char`, `alpha = 0.1`) and regenerates `results/metrics.json` and the `figures/*.svg` vector charts.
+### What this experiment actually proves (and what it does not)
+
+1. **Prompt label definition vs. benchmark label mismatch on UCI:** At threshold 0.5 the LLM catches **95.7%** of UCI spam (only 4 misses) but misfiles **50 legitimate messages** (spam precision 0.643). Our prompt defined spam narrowly as scams, phishing, and deceptive mass marketing and ham to include genuine service messages — whereas UCI labels many routine commercial promotions/subscription ads as `spam`. This explains why the LLM flags aggressively at 0.5 while NB (trained directly on UCI labels) matches UCI's specific label convention. *(Hypothesis to verify further by inspecting the 50 FP texts in local cache; label-framing sensitivity is also directly testable by re-running with a prompt explicitly defining commercial promotion as spam.)*
+2. **Self-reported LLM probabilities are not calibrated posteriors — threshold validation is essential:** Moving from theoretical 5/6 to a validation-min-cost threshold of **0.91** (selected strictly on 200 validation messages, never on test) cuts test ham misfiles from **41 to 5** and drops expected cost from **213 to 46** (~4.6× reduction). However, NB still wins on UCI test at its a-priori 5/6 threshold (cost **7**). Also note the trade-off: raising threshold to 0.91 lowered LLM spam recall from 91.5% to 77.7%.
+3. **Domain shift flips the ranking — with a synthetic-benchmark caveat:** NB is trained on late-2000s UK/Singaporean English; on Malaysian-context probes its spam recall collapses to 45% (misses 11/20 scams), and lowering its threshold to 0.5 makes weighted cost *worse* (34 → 53). Zero-shot LLM scores 1.0000 across all three local probe groups at 5/6, catching even prompt-injection-style scam strings. **But** LLM-written synthetic probes are cleaner and more prototypical than messy real-world SMS; because the probes were LLM-authored, a strong LLM's perfect score may partly reflect shared generator/tester priors. The defensible conclusion is not "LLMs solve spam classification," but: **classical models overfit benchmark vocabulary, LLM probabilities require domain-specific validation thresholds, and synthetic LLM benchmarks need human-authored real-world confirmation.**
+4. **Cost and operational trade-off:** Naive Bayes runs locally in-process with zero per-call API cost and zero data egress to third-party APIs. The LLM run made **1,065** external API requests (769 test + 200 validation + 96 local probes). In latency- or privacy-sensitive deployments a hybrid cascade (cheap NB filter + LLM review for uncertain cases) is a natural engineering alternative.
 
 ---
 
-## Key Findings
+## 3. Classical Model Mechanics & Explainability Findings
 
-### 1. Class imbalance makes raw accuracy meaningless
-After removing 444 exact/near duplicates (5,574 → 5,130 messages; 0 conflicting-label groups), 87.7% of the corpus is ham. Predicting `ham` for everything scores **87.78% test accuracy** yet achieves **0.0 spam recall** and **0.4675 macro-F1** ($\text{cost} = 94$). A 15-pattern keyword baseline does only slightly better on macro-F1 (0.6604) because it misses 72 of 94 test spam messages. Macro-F1 and ham-misfile rate together give a far more honest view than accuracy.
+- **Accuracy trap:** After deduplication (5,574 → 5,130; 444 near-duplicates removed, 0 conflicting-label groups), ham is 87.7% of data. Majority baseline scores 87.78% test accuracy with 0.0000 spam recall (macro-F1 = 0.4675).
 
 ![Baseline and model comparison on UCI test](figures/fig1_baselines_and_models.svg)
 
-### 2. Cost model & threshold selection (validation only, never test)
-Burying a legitimate customer message ($C_{FP}$) is declared **5 times** costlier than letting a spam message through ($C_{FN}$). If probabilities are calibrated, expected cost is minimised by predicting spam when
-
-$$P(\text{spam} \mid x) > \frac{C_{FP}}{C_{FP} + C_{FN}} = \frac{5}{5 + 1} = \frac{5}{6} \approx 0.8333.$$
-
-We fixed this threshold **a priori** from the cost model. On **validation**, empirical cost minimum occurred at `t = 0.86` (cost 13, versus 18 at `5/6`), and macro-F1 peaked at `t = 0.63` (val macro-F1 0.9726). On **test**, `5/6` produced FP=0, FN=7 (expected cost **7**), beating the default `0.5` (FP=2, FN=6, expected cost **16**). The validation-min-cost threshold `0.86` gave the **same test confusion matrix** as `5/6` here, but we do not rely on test outcomes to choose between them.
+- **Cost-driven thresholding:** With $C_{FP} : C_{FN} = 5 : 1$, calibrated posterior minimises expected cost at $P(\text{spam} \mid x) > \frac{C_{FP}}{C_{FP}+C_{FN}} = \frac{5}{6}$. On validation, empirical min cost was at `t = 0.86` (cost 13 vs 18 at 5/6); on test both `5/6` and `0.86` give the same confusion matrix (FP=0, FN=7, cost 7). Test was never used for selection.
 
 ![Threshold trade-off on validation](figures/fig2_threshold_tradeoff.svg)
 
-### 3. Representation and smoothing (5-fold CV on training split only)
-We ran 15 `(kind, alpha)` configurations × 5 folds under a short-message ham misfile ceiling of 8% (ham messages ≤ 40 characters). The selected configuration was **`word_char` with `alpha = 0.1`** (mean CV macro-F1 **0.9746**, short-ham misfile rate **0.36%**).
-
-- Best word-only CV macro-F1: **0.9653**
-- Best character n-gram-only CV macro-F1: **0.9692**
-- Best combined word+char CV macro-F1: **0.9746** (+0.0093 over word-only)
-
-Character n-grams help modestly on UCI macro-F1 (+0.0093 at best settings), not as a dramatic rescue. Unsurprisingly for linear bag-of-n-grams probabilities, scores cluster near 0 and 1, so thresholds between ~0.3 and ~0.8 move very few UCI decisions.
+- **Representation & smoothing:** Combined word (1–2 gram) + char_wb (3–5 gram) TF-IDF with `alpha = 0.1` beat word-only (best CV macro-F1 0.9746 vs 0.9653, +0.0093). Smoothing matters: `alpha = 1.0` collapses word-only CV macro-F1 to 0.7587.
 
 ![CV representation and smoothing grid](figures/fig3_cv_representation_smoothing.svg)
 
-### 4. Domain shift — the central negative result (and what explainability reveals)
-On UCI's own test split (mostly late-2000s UK spam and Singaporean English student SMS), macro-F1 is **0.9781**. On our unseen Malaysian-context synthetic probes it falls to **0.6719**, catching only **9 of 20** local spam messages at the 5/6 threshold. By contrast, English-heavy F&B owner orders transfer relatively well (macro-F1 **0.9545**, catching 8/8 owner-scenario spam).
-
-Inspecting actual model scores shows *why*:
-- A loan scam containing `RM5,000` scored **P(spam) = 0.9495** (caught at 5/6), but its single largest positive feature contribution came from the generic numeric token **`word__000`** (+2.9231), not from Malay vocabulary such as `pinjaman` (unseen in UCI training).
-- A Bank Negara phishing SMS without a large round-number cue (`mybank-sahkan.net`) scored **P(spam) = 0.0960** and was kept as ham, with top evidence coming from `word__net` (+0.8347) rather than the banking threat.
-- Other low-scoring local scams (`P(spam)` values from our run):
-  - Shopee voucher bait (`baucar`, `Tahniah`): **0.0745** — missed.
-  - Fake traffic fine (`Saman trafik Polis`, discount 50%): **0.1395** — missed.
-
-Also note the threshold trade-off on local probes: lowering threshold from `5/6` to `0.5` only raises spam recall from 0.632 to 0.658, while **doubling ham false positives** from 4 to 8 and **increasing total weighted cost** from 34 to 53. Threshold tweaking alone cannot fix a vocabulary/domain mismatch — the right fix is a real labelled local training corpus plus a *separate* held-out local test set (never re-tune on your test probes).
-
-On prompt-injection-style strings (e.g., `ADV-009`, a fake `[SYSTEM NOTICE] Safety override` message), the TF-IDF model treats text purely statistically (it scored `0.3761`, missed at 5/6 because it contains `ham`, `label` and official-sounding words). Our LLM baseline script includes explicit instruction-hierarchy defenses and JSON-encoded untrusted inputs to test this class of attack properly (see below).
-
-### 5. Baseline failure modes and slice denominators
-- **Slice size matters:** our fixed two-class macro-F1 counts both `ham` and `spam` equally. On the UCI `≤40 chars` test slice (`n = 230`), there are **230 ham and 0 spam** — so macro-F1 on that slice is vacuous because no positive examples exist to evaluate recall on. Always check `n_ham` and `n_spam` alongside slice metrics (both are stored in `results/metrics.json`).
-- **Full-batch GD logistic regression:** we name this comparator precisely. Sigmoid activation + mean binary cross-entropy trained with full-batch gradient descent is *unregularised logistic regression*, not a step-function perceptron. Learning rates `0.01` and `0.1` under-fit within 250 epochs (test spam recall 0.0); `lr = 10` (selected by lowest validation cost) reaches test macro-F1 0.9375, still well below NB (0.9781), and on local probes at `0.5` catches only 7/38 spam messages (0 ham false positives, but 0/20 Malaysian-context spam caught at `0.5`).
+- **Why NB fails on Malay scams — feature attribution:** A Malay loan scam with `RM5,000` scored **P(spam) = 0.9495** (caught at 5/6), yet its top feature was numeric fragment **`word__000`** (+2.9231), not `pinjaman` (absent in UCI training). Without round-number tokens, a Bank Negara phishing SMS (`mybank-sahkan.net`) scores **P(spam) = 0.0960** (kept as ham). Shopee voucher bait (`baucar`) scores **0.0745**.
+- **Slice denominators & comparator naming:** The UCI `≤40 chars` test slice contains **230 ham and 0 spam**, making macro-F1 on that slice uninformative (`n_ham`/`n_spam` are always reported). Sigmoid + mean BCE trained by full-batch GD is accurately labelled logistic regression, not a step-function perceptron.
 
 ---
 
-## Interactive Demo (Gradio)
+## 4. Interactive Demo & Modern Baseline Scripts
 
-```bash
-python app.py
-```
+- **Gradio interactive demo (`python app.py`):** live `P(spam)`, threshold slider with cost explanation at `0.5` vs `5/6`, and top contributing features. Free deployment steps in [`docs/deploy_spaces.md`](docs/deploy_spaces.md).
 
-Features:
-- Live `P(spam)` breakdown and predicted label as you drag the **threshold slider**.
-- Side-by-side comparison of the current threshold against `0.5` and `5/6`, with explicit cost consequences if the message were truly ham or truly spam.
-- Top signed log-likelihood feature contributions explaining the prediction.
-
-**Free public hosting on Hugging Face Spaces:** step-by-step instructions (web upload or git push, ~3 minutes) are in [`docs/deploy_spaces.md`](docs/deploy_spaces.md). First startup downloads UCI and fits the model in ~10 seconds; no binary model pickle is committed to git.
-
----
-
-## Extending to Modern Baselines (Embedding & LLM Zero-Shot)
-
-Both scripts reuse the **exact same deduplicated split (`seed=42`) and cost metrics** as the classical pipeline.
-
-| Baseline | Script | Status in this release |
+| Baseline | Script | Status |
 |---|---|---|
-| Sentence embeddings + logistic regression | `scripts/run_embedding_baseline.py` | Code complete; evaluation logic unit-tested with synthetic vectors. **Live model inference not run here** (build environment timed out reaching Hugging Face). Run locally — first run downloads ~90 MB model. |
-| Zero-shot LLM classifier (OpenAI-compatible API) | `scripts/run_llm_baseline.py` | Code complete; JSON parsing, retries, HTTP-error handling, prompt-escape resistance, thinking-mode control, and disk caching **unit-tested with mocked transports**. **Live API calls not run here** (requires your API key). |
+| Classical TF-IDF + NB, GD logistic, baselines | `scripts/run_experiments.py` | **Executed & verified** (seed 42, local run + pytest 19/19 + GitHub Actions CI green). |
+| Zero-shot LLM (`deepseek-flash`) | `scripts/run_llm_baseline.py` | **Executed & verified** on full UCI test (n=769), 200 validation, and 96 local probes via official API (0 parse failures). `results/llm_metrics.json` committed. |
+| Sentence embeddings + logistic regression | `scripts/run_embedding_baseline.py` | Script provided; evaluation logic unit-tested. **Live transformer inference not yet executed** (run locally — downloads ~90 MB model from Hugging Face on first run). |
 
-### Run the embedding baseline locally
-```bash
-pip install -r requirements-extra.txt
-python scripts/run_embedding_baseline.py --model sentence-transformers/all-MiniLM-L6-v2
-```
-Saves `results/embedding_metrics.json` and prints a direct comparison against `results/metrics.json` at the fixed `5/6` threshold.
+### Reproduce or extend the LLM run yourself
 
-### Run the zero-shot LLM baseline locally
-Any OpenAI-compatible `/chat/completions` endpoint works. Thinking mode is **disabled by default** (`--thinking` enables it) so fast binary classification stays cheap, and sample API errors (401/402/404/400) are printed to the console.
+Windows PowerShell (macOS/Linux bash: use `export VAR="value"` instead of `$env:VAR="value"`):
 
-**Windows PowerShell (verified current provider settings):**
-
-Example A — DeepSeek (`platform.deepseek.com` → API Keys; model `deepseek-flash` per official docs):
 ```powershell
+# Option A — DeepSeek
 $env:LLM_API_KEY="sk-your-key-here"
 $env:LLM_BASE_URL="https://api.deepseek.com"
 $env:LLM_MODEL="deepseek-flash"
-python scripts/run_llm_baseline.py --limit 60 --val-size 60
-```
 
-Example B — Kimi / Moonshot international (`platform.moonshot.ai` → API Keys; model `kimi-k3.1-pro` per official docs):
-```powershell
-$env:LLM_API_KEY="sk-your-key-here"
-$env:LLM_BASE_URL="https://api.moonshot.ai/v1"
-$env:LLM_MODEL="kimi-k3.1-pro"
-python scripts/run_llm_baseline.py --limit 60 --val-size 60
-```
+# Option B — Kimi international (replace env lines above)
+# $env:LLM_BASE_URL="https://api.moonshot.ai/v1"
+# $env:LLM_MODEL="kimi-k3.1-pro"
 
-**macOS / Linux bash equivalent:**
-```bash
-export LLM_API_KEY="sk-your-key-here"
-export LLM_BASE_URL="https://api.deepseek.com"
-export LLM_MODEL="deepseek-flash"
+# Budget-safe smoke test first (~60 test + 60 val + 96 probe items; thinking disabled by default)
 python scripts/run_llm_baseline.py --limit 60 --val-size 60
-```
 
-The smoke test above scores 60 test + 60 validation + 96 local-probe messages (~180–216 requests, results cached on disk). After checking quality, run the full held-out test (cached items are never re-billed):
-```bash
+# Full run (reuses disk cache so overlapping items are never billed twice; pass --thinking to test CoT mode)
 python scripts/run_llm_baseline.py --val-size 200
 ```
 
-Design details worth knowing for interviews:
-- **Prompt-injection defense:** SMS text is passed via `json.dumps` inside an untrusted-data instruction with an explicit system rule never to obey commands inside the SMS body (tested against delimiter-breakout strings in `tests/test_llm_baseline.py`).
-- **Resumable disk cache:** `results/llm_cache.jsonl` is keyed by `sha256(model + thinking_mode + prompt_version + text)`; re-running never re-calls already scored texts, and switching `--thinking` never reuses stale non-thinking answers.
-- **Honest failure accounting:** malformed or out-of-range probabilities are retried with backoff, then recorded as `None` and reported in `n_parse_failures` — never silently dropped from denominators without reporting counts, with up to 3 sample error messages printed live.
-- **LLM self-reported probabilities are uncalibrated:** compare fixed `0.5`, fixed `5/6`, and validation-tuned `min_cost` thresholds side by side rather than assuming `0.5` is optimal.
-
 ---
 
-## Repository Layout
+## 5. Repository Layout
 
 ```text
 sms-triage-eval/
@@ -199,19 +153,21 @@ sms-triage-eval/
 ├── requirements*.txt                  # Core, dev, and optional baseline dependencies
 ├── LICENSE                            # MIT for code + CC BY 4.0 data notice
 ├── MODEL_CARD.md                      # Intended use, metrics, out-of-scope use, ethics
-├── artifacts/
-│   └── (gitignored)                   # Local cache triage_nb.joblib created by run_experiments.py or app.py
+├── artifacts/                         # (gitignored) Local cache triage_nb.joblib
 ├── data/
 │   ├── README.md                      # UCI source, DOI, CC BY 4.0 attribution, probe provenance
-│   └── probes_synthetic.json          # 96 synthetic evaluation probes (evaluation-only)
+│   └── probes_synthetic.json          # 96 newly authored synthetic evaluation probes (evaluation-only)
 ├── docs/
 │   └── deploy_spaces.md               # Hugging Face Spaces deployment guide
-├── figures/                           # 4 vector SVG charts (matplotlib equivalents regenerated by run_experiments.py)
-├── results/                           # metrics.json + summary CSV tables (machine-readable evidence)
+├── figures/                           # Vector SVG charts for classical and LLM comparisons
+├── results/
+│   ├── metrics.json                   # Verified classical benchmark results (seed 42)
+│   ├── llm_metrics.json               # Verified live LLM API results (deepseek-flash, full test)
+│   └── *.csv                          # CV grid, learning-rate sweep, validation threshold sweep
 ├── scripts/
 │   ├── download_data.py               # Downloads official UCI archive, verifies counts & SHA-256
 │   ├── run_experiments.py             # Reproducible classical benchmark, CV, bootstrap, figures
-│   ├── run_embedding_baseline.py      # Optional sentence-embedding baseline on identical split
+│   ├── run_embedding_baseline.py      # Sentence-embedding baseline on identical split
 │   └── run_llm_baseline.py            # Zero-shot LLM API baseline with cache + retries + JSON validation
 ├── src/triage/
 │   ├── data.py                        # Loading, punctuation-normalised dedup, exact integer stratified splits
@@ -222,20 +178,18 @@ sms-triage-eval/
 ```
 
 ## Reproducibility and Leakage Controls
-- **Deduplicate before splitting:** punctuation/case-normalised keys are grouped before `train_test_split` (stratified 70/15/15 = 3591/770/769, seed 42). Assertions verify zero shared normalised keys across splits.
-- **Strict separation of model selection:** `kind` and `alpha` are chosen by 5-fold CV on train only; threshold `5/6` is fixed by the cost model; test and local probes are never used for selection.
-- **Deterministic seeds:** all CV shuffling, bootstrap resampling, and subsampling use fixed seeds (`42`).
-- **Unit tests:** numerical finite-difference gradient check on `GDLogisticClassifier`, confusion/cost hand-checks, dedup conflict handling, prompt-escape and cache tests, offline Gradio logic tests. Tests run locally via `python -m pytest` and automatically on every push via GitHub Actions (`.github/workflows/ci.yml`).
+- **Deduplicate before splitting:** punctuation/case-normalised keys grouped before exact integer stratified split (3591/770/769, seed 42); assertions verify zero shared normalised keys across splits.
+- **Strict separation of model selection:** classical `kind`/`alpha` chosen by 5-fold CV on train only; LLM threshold `0.91` selected by min expected cost on a 200-message validation subset only; both evaluated on identical held-out test.
+- **LLM run hygiene:** prompt version and thinking flag are part of cache keys; malformed/out-of-range outputs retried then counted in `n_parse_failures` (0 in reported run); API keys never written to outputs (`results/llm_metrics.json` contains no credentials).
 
 ## Limitations
-1. **Corpus age and geography:** UCI SMS Spam Collection is predominantly pre-smartphone UK spam and Singaporean student ham; modern phishing, short URLs, and Southeast Asian code-switching are under-represented.
-2. **Synthetic local probes:** our 96 local probes were authored with LLM assistance and not collected from real users. They are useful to expose vocabulary blind spots, not to estimate deployment prevalence.
-3. **Assumed 5:1 cost ratio:** 5:1 is a transparent scenario assumption, not a measured business loss figure. Changing it changes the Bayes threshold linearly via $C_{FP}/(C_{FP}+C_{FN})$.
-4. **NB probability calibration:** Multinomial NB with TF-IDF produces overconfident scores near 0 and 1. Calibration (Platt scaling or isotonic regression on validation) is a natural next step, especially for comparing `0.5` against LLM/embedding probabilities.
-5. **No sender or URL features:** SMS text is the only feature; real deployments also exploit sender reputation, link domains, and historical interaction graphs.
+1. **Corpus age and label semantics:** UCI labels `spam` as a mixture of scams and ordinary commercial ads from the pre-smartphone era; an LLM instructed to flag scams will naturally disagree on borderline commercial promos.
+2. **Synthetic LLM-authored probes:** The 96 local probes were written with LLM assistance and are not real user SMS. Perfect LLM scores on them may overstate real-world performance (shared generator/tester priors) and should not be quoted without this caveat.
+3. **Unmeasured cost ratio & uncalibrated scores:** 5:1 is a scenario assumption, not measured business loss. Both NB TF-IDF probabilities and LLM self-reported probabilities are uncalibrated; Platt/isotonic calibration is natural future work.
+4. **No sender or URL features:** Text-only classification; real spam defense uses sender reputation and URL/domain signals.
 
 ## Origin and AI Disclosure
-This repository began as an introductory machine-learning course exercise that was originally built with an LLM coding agent and audited by the author. For public release, the project was **independently re-architected** into a modular `src/` package with rewritten code structure, a freshly authored 96-item synthetic probe set, new documentation, unit tests, CI automation, and new interactive/modern-baseline components. AI coding tools assisted with refactoring and drafting. All classical results reported in this README, `MODEL_CARD.md`, `results/`, and `figures/` were produced by executing `scripts/run_experiments.py` deterministically in Python (seed 42), and the unit tests were run with `pytest`. The embedding and live LLM baseline scripts are provided for local execution and are explicitly labelled above as not executed here.
+This repository began as an introductory machine-learning course exercise originally built with an LLM coding agent and audited by the author. For public release, it was **independently re-architected** into a modular `src/` package with rewritten code structure, a freshly authored 96-item synthetic probe set, new documentation, unit tests, CI automation, and new LLM/Gradio components. AI coding tools assisted with refactoring and drafting. Classical results were produced deterministically by `scripts/run_experiments.py` (seed 42). The `deepseek-flash` results in `results/llm_metrics.json` were produced by running `scripts/run_llm_baseline.py --val-size 200` against the official DeepSeek API (`thinking` disabled) on the author's own machine. All unit tests pass locally and in GitHub Actions CI.
 
 ## License and Citation
 - **Code:** MIT License (see `LICENSE`).
