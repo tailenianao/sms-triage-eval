@@ -18,3 +18,4 @@ results/llm_cache.jsonl
 # Local model cache and PNG renders (SVG figures are committed)
 artifacts/*.joblib
 figures/*.png
+results/llm_ablation_cache.jsonl
