@@ -184,33 +184,28 @@ We ran `scripts/run_prompt_ablation.py --val-size 200` against `deepseek-flash` 
 | Label-aligned prompt ablation (v3) | `scripts/run_prompt_ablation.py` | **Executed & verified** via official API on 769 test, 200 val, 96 probes (0 parse failures). `results/llm_ablation_metrics.json` committed; explicitly reported as post-hoc ablation. |
 | Sentence embeddings + logistic regression | `scripts/run_embedding_baseline.py` | Script provided; evaluation logic unit-tested. **Live transformer inference not yet executed** (run locally — downloads ~90 MB model from Hugging Face on first run). |
 
-### Reproduce or extend the LLM run yourself
+### Reproduce the LLM runs yourself
 
-Windows PowerShell (macOS/Linux bash: use `export VAR="value"` instead of `$env:VAR="value"`):
+Works with any OpenAI-compatible `/chat/completions` endpoint that supports `response_format: {"type": "json_object"}` and the `thinking` request parameter (verified on DeepSeek; other providers may require adapting `build_request_body` in `scripts/run_llm_baseline.py`).
 
 ```powershell
-# Option A — DeepSeek
+# Windows PowerShell (macOS/Linux bash: use export VAR="value")
 $env:LLM_API_KEY="sk-your-key-here"
 $env:LLM_BASE_URL="https://api.deepseek.com"
 $env:LLM_MODEL="deepseek-flash"
 
-# Option B — Kimi international (replace env lines above)
-# $env:LLM_BASE_URL="https://api.moonshot.ai/v1"
-# $env:LLM_MODEL="kimi-k3.1-pro"
-
-# Budget-safe smoke test first (~60 test + 60 val + 96 probe items; thinking disabled by default)
+# 1. Smoke test first, then full baseline run (writes results/llm_metrics.json)
 python scripts/run_llm_baseline.py --limit 60 --val-size 60
-
-# Full run (reuses disk cache so overlapping items are never billed twice; pass --thinking to test CoT mode)
 python scripts/run_llm_baseline.py --val-size 200
 
-# Reproduce the offline FP error-anatomy analysis from your local cache (0 API calls)
+# 2. Offline FP error anatomy from local results/llm_cache.jsonl (0 API calls, no key needed)
 python scripts/analyze_llm_fp.py
 
-# Run the v3 label-aligned prompt ablation (uses a SEPARATE cache; smoke test first, then full test ~769 calls)
-python scripts/run_prompt_ablation.py --limit 60 --val-size 60
+# 3. Label-aligned v3 prompt ablation (separate cache & output; never touches v2 results)
 python scripts/run_prompt_ablation.py --val-size 200
 ```
+
+Responses are cached on disk and keyed by model, prompt version, and thinking flag, so re-running resumes without double-billing already-scored messages. API keys are read only from environment variables and never written to outputs.
 
 ---
 
