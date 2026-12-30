@@ -139,7 +139,7 @@ Both scripts reuse the **exact same deduplicated split (`seed=42`) and cost metr
 | Baseline | Script | Status in this release |
 |---|---|---|
 | Sentence embeddings + logistic regression | `scripts/run_embedding_baseline.py` | Code complete; evaluation logic unit-tested with synthetic vectors. **Live model inference not run here** (build environment timed out reaching Hugging Face). Run locally — first run downloads ~90 MB model. |
-| Zero-shot LLM classifier (OpenAI-compatible API) | `scripts/run_llm_baseline.py` | Code complete; JSON parsing, retries, HTTP-error handling, prompt-escape resistance, and disk caching **unit-tested with mocked transports**. **Live API calls not run here** (requires your API key). |
+| Zero-shot LLM classifier (OpenAI-compatible API) | `scripts/run_llm_baseline.py` | Code complete; JSON parsing, retries, HTTP-error handling, prompt-escape resistance, thinking-mode control, and disk caching **unit-tested with mocked transports**. **Live API calls not run here** (requires your API key). |
 
 ### Run the embedding baseline locally
 ```bash
@@ -149,23 +149,43 @@ python scripts/run_embedding_baseline.py --model sentence-transformers/all-MiniL
 Saves `results/embedding_metrics.json` and prints a direct comparison against `results/metrics.json` at the fixed `5/6` threshold.
 
 ### Run the zero-shot LLM baseline locally
-Any OpenAI-compatible `/chat/completions` endpoint works (Moonshot/Kimi API, OpenAI API, local vLLM, etc.).
+Any OpenAI-compatible `/chat/completions` endpoint works. Thinking mode is **disabled by default** (`--thinking` enables it) so fast binary classification stays cheap, and sample API errors (401/402/404/400) are printed to the console.
 
+**Windows PowerShell (verified current provider settings):**
+
+Example A — DeepSeek (`platform.deepseek.com` → API Keys; model `deepseek-flash` per official docs):
+```powershell
+$env:LLM_API_KEY="sk-your-key-here"
+$env:LLM_BASE_URL="https://api.deepseek.com"
+$env:LLM_MODEL="deepseek-flash"
+python scripts/run_llm_baseline.py --limit 60 --val-size 60
+```
+
+Example B — Kimi / Moonshot international (`platform.moonshot.ai` → API Keys; model `kimi-k3.1-pro` per official docs):
+```powershell
+$env:LLM_API_KEY="sk-your-key-here"
+$env:LLM_BASE_URL="https://api.moonshot.ai/v1"
+$env:LLM_MODEL="kimi-k3.1-pro"
+python scripts/run_llm_baseline.py --limit 60 --val-size 60
+```
+
+**macOS / Linux bash equivalent:**
 ```bash
-export LLM_API_KEY="your-key-here"
-export LLM_BASE_URL="https://api.moonshot.cn/v1"   # or https://api.openai.com/v1
-export LLM_MODEL="your-model-name"                  # check your provider console for exact model id
+export LLM_API_KEY="sk-your-key-here"
+export LLM_BASE_URL="https://api.deepseek.com"
+export LLM_MODEL="deepseek-flash"
+python scripts/run_llm_baseline.py --limit 60 --val-size 60
+```
 
-# Budget-safe smoke test first: 120-message stratified test subset + 120 validation messages
-python scripts/run_llm_baseline.py --limit 120 --val-size 120
-
-# Full run after inspecting smoke-test quality (cache resumes automatically, no double billing)
+The smoke test above scores 60 test + 60 validation + 96 local-probe messages (~180–216 requests, results cached on disk). After checking quality, run the full held-out test (cached items are never re-billed):
+```bash
 python scripts/run_llm_baseline.py --val-size 200
 ```
+
 Design details worth knowing for interviews:
 - **Prompt-injection defense:** SMS text is passed via `json.dumps` inside an untrusted-data instruction with an explicit system rule never to obey commands inside the SMS body (tested against delimiter-breakout strings in `tests/test_llm_baseline.py`).
-- **Resumable disk cache:** `results/llm_cache.jsonl` is keyed by `sha256(model + prompt_version + text)`; re-running never re-calls already scored texts.
-- **Honest failure accounting:** malformed or out-of-range probabilities are retried with backoff, then recorded as `None` and reported in `n_parse_failures` — never silently dropped from denominators without reporting counts.
+- **Resumable disk cache:** `results/llm_cache.jsonl` is keyed by `sha256(model + thinking_mode + prompt_version + text)`; re-running never re-calls already scored texts, and switching `--thinking` never reuses stale non-thinking answers.
+- **Honest failure accounting:** malformed or out-of-range probabilities are retried with backoff, then recorded as `None` and reported in `n_parse_failures` — never silently dropped from denominators without reporting counts, with up to 3 sample error messages printed live.
 - **LLM self-reported probabilities are uncalibrated:** compare fixed `0.5`, fixed `5/6`, and validation-tuned `min_cost` thresholds side by side rather than assuming `0.5` is optimal.
 
 ---
