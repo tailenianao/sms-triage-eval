@@ -1,5 +1,7 @@
 # Cost-Sensitive SMS Triage & Domain-Shift Evaluation
 
+[![CI](https://github.com/tailenianao/sms-triage-eval/actions/workflows/ci.yml/badge.svg)](https://github.com/tailenianao/sms-triage-eval/actions/workflows/ci.yml)
+
 A reproducible text-classification study of **operating-point decisions under asymmetric error costs** — and of how badly a model's held-out benchmark score can overstate its usefulness on a different language/register domain.
 
 Most spam-filter demos stop at a high accuracy number. This project asks four harder questions:
@@ -196,14 +198,14 @@ sms-triage-eval/
 │   ├── features.py                    # TF-IDF FeatureUnion (word 1–2 gram + char_wb 3–5 gram)
 │   ├── models.py                      # NB pipeline, full-batch GD logistic unit, baselines, log-odds explanation
 │   └── evaluate.py                    # Macro-F1, asymmetric cost, threshold selection, bootstrap CI, slices
-└── tests/                             # 19 offline unit tests (run in ~1s via python -m pytest)
+└── tests/                             # 19 offline unit tests (verified locally and in GitHub Actions CI)
 ```
 
 ## Reproducibility and Leakage Controls
 - **Deduplicate before splitting:** punctuation/case-normalised keys are grouped before `train_test_split` (stratified 70/15/15 = 3591/770/769, seed 42). Assertions verify zero shared normalised keys across splits.
 - **Strict separation of model selection:** `kind` and `alpha` are chosen by 5-fold CV on train only; threshold `5/6` is fixed by the cost model; test and local probes are never used for selection.
 - **Deterministic seeds:** all CV shuffling, bootstrap resampling, and subsampling use fixed seeds (`42`).
-- **Unit tests:** numerical finite-difference gradient check on `GDLogisticClassifier`, confusion/cost hand-checks, dedup conflict handling, prompt-escape and cache tests, offline Gradio logic tests. Run all tests offline via `python -m pytest`.
+- **Unit tests:** numerical finite-difference gradient check on `GDLogisticClassifier`, confusion/cost hand-checks, dedup conflict handling, prompt-escape and cache tests, offline Gradio logic tests. Tests run locally via `python -m pytest` and automatically on every push via GitHub Actions (`.github/workflows/ci.yml`).
 
 ## Limitations
 1. **Corpus age and geography:** UCI SMS Spam Collection is predominantly pre-smartphone UK spam and Singaporean student ham; modern phishing, short URLs, and Southeast Asian code-switching are under-represented.
@@ -213,7 +215,7 @@ sms-triage-eval/
 5. **No sender or URL features:** SMS text is the only feature; real deployments also exploit sender reputation, link domains, and historical interaction graphs.
 
 ## Origin and AI Disclosure
-This repository began as an introductory machine-learning course exercise that was originally built with an LLM coding agent and audited by the author. For public release, the project was **independently re-architected** into a modular `src/` package with rewritten code structure, a freshly authored 96-item synthetic probe set, new documentation, unit tests, and new interactive/modern-baseline components. AI coding tools assisted with refactoring and drafting. All classical results reported in this README, `MODEL_CARD.md`, `results/`, and `figures/` were produced by executing `scripts/run_experiments.py` deterministically in Python (seed 42), and the unit tests were run with `pytest`. The embedding and live LLM baseline scripts are provided for local execution and are explicitly labelled above as not executed here.
+This repository began as an introductory machine-learning course exercise that was originally built with an LLM coding agent and audited by the author. For public release, the project was **independently re-architected** into a modular `src/` package with rewritten code structure, a freshly authored 96-item synthetic probe set, new documentation, unit tests, CI automation, and new interactive/modern-baseline components. AI coding tools assisted with refactoring and drafting. All classical results reported in this README, `MODEL_CARD.md`, `results/`, and `figures/` were produced by executing `scripts/run_experiments.py` deterministically in Python (seed 42), and the unit tests were run with `pytest`. The embedding and live LLM baseline scripts are provided for local execution and are explicitly labelled above as not executed here.
 
 ## License and Citation
 - **Code:** MIT License (see `LICENSE`).
