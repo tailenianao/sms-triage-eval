@@ -1,0 +1,20 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+build/
+dist/
+
+# Downloaded raw dataset (fetched by scripts/download_data.py)
+data/raw/
+
+# Secrets and local caches
+.env
+results/llm_cache.jsonl
+
+# Local model cache and PNG renders (SVG figures are committed)
+artifacts/*.joblib
+figures/*.png
