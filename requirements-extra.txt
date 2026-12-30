@@ -1,0 +1,2 @@
+# Optional modern baselines
+sentence-transformers>=2.6
