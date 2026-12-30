@@ -26,7 +26,7 @@ pip install -r requirements-dev.txt
 pip install -e .
 python scripts/download_data.py
 python scripts/run_experiments.py  # ~30s, seed 42
-python -m pytest                   # 19 offline unit tests
+python -m pytest                   # 22 offline unit tests
 python app.py                      # Interactive Gradio demo at http://127.0.0.1:7860
 ```
 
@@ -85,10 +85,46 @@ Binary model pickles are excluded via `.gitignore`. On first run, `python app.py
 
 ### What this experiment actually proves (and what it does not)
 
-1. **Prompt label definition vs. benchmark label mismatch on UCI:** At threshold 0.5 the LLM catches **95.7%** of UCI spam (only 4 misses) but misfiles **50 legitimate messages** (spam precision 0.643). Our prompt defined spam narrowly as scams, phishing, and deceptive mass marketing and ham to include genuine service messages — whereas UCI labels many routine commercial promotions/subscription ads as `spam`. This explains why the LLM flags aggressively at 0.5 while NB (trained directly on UCI labels) matches UCI's specific label convention. *(Hypothesis to verify further by inspecting the 50 FP texts in local cache; label-framing sensitivity is also directly testable by re-running with a prompt explicitly defining commercial promotion as spam.)*
-2. **Self-reported LLM probabilities are not calibrated posteriors — threshold validation is essential:** Moving from theoretical 5/6 to a validation-min-cost threshold of **0.91** (selected strictly on 200 validation messages, never on test) cuts test ham misfiles from **41 to 5** and drops expected cost from **213 to 46** (~4.6× reduction). However, NB still wins on UCI test at its a-priori 5/6 threshold (cost **7**). Also note the trade-off: raising threshold to 0.91 lowered LLM spam recall from 91.5% to 77.7%.
+1. **UCI disagreement is two-sided — and commercial promos explain FNs, NOT the 50 FPs (verified from local cache):** At threshold 0.5 the LLM catches **95.7%** of UCI spam (only 4 misses) but misfiles **50 legitimate messages** (spam precision 0.643). We matched all 50 FP texts from the local cache and manually coded them (`results/llm_fp_analysis.json`): **23 (46%) are romantic/sexually explicit interpersonal messages** and **12 (24%) are chain-letter / blessing / greeting forwards** (both labelled ham in UCI, both scoring 0.85–0.97 by the LLM), **12 (24%) are short or romanised non-English context-free personal texts**, and **3 (6%) contain money/account keywords**. Label-scope mismatch on **commercial promotions** instead explains several **false negatives (missed spam)** — routine flower/cinema/operator promos scored `p = 0.35–0.75` because our v2 prompt only counted *deceptive* mass marketing as spam (NB scores these ~1.0 and catches them). *We had initially hypothesised promos caused the FPs; inspecting the cache refuted that hypothesis for FPs.*
+2. **LLM probabilities are coarse verbalised buckets, not calibrated posteriors:** Across 675 test ham messages the LLM outputs only **13 distinct probability values** (78.5% sit at just `0.05` or `0.02`), and **32 of the 50 FPs** sit at exactly `0.85` — a bucket whose empirical spam rate on test is only **20% (8/40)**. Brier score on test is **0.0562** (LLM) vs **0.0084** (NB); clipped log-loss is **0.1952** vs **0.0647**. Moving from 5/6 to the validation-min-cost threshold of **0.91** (tuned strictly on 200 validation messages, never on test) cuts test ham misfiles from **41 to 5** and expected cost from **213 to 46** (~4.6×) — mechanically by dropping the entire `p = 0.85` and `p = 0.90` groups, which also discards **13 true positives** (spam recall 91.5% → 77.7%). Because FP and FN scores overlap, **monotonic recalibration (Platt/isotonic) alone cannot fix this ranking overlap** without changing prompt labels or features.
 3. **Domain shift flips the ranking — with a synthetic-benchmark caveat:** NB is trained on late-2000s UK/Singaporean English; on Malaysian-context probes its spam recall collapses to 45% (misses 11/20 scams), and lowering its threshold to 0.5 makes weighted cost *worse* (34 → 53). Zero-shot LLM scores 1.0000 across all three local probe groups at 5/6, catching even prompt-injection-style scam strings. **But** LLM-written synthetic probes are cleaner and more prototypical than messy real-world SMS; because the probes were LLM-authored, a strong LLM's perfect score may partly reflect shared generator/tester priors. The defensible conclusion is not "LLMs solve spam classification," but: **classical models overfit benchmark vocabulary, LLM probabilities require domain-specific validation thresholds, and synthetic LLM benchmarks need human-authored real-world confirmation.**
-4. **Cost and operational trade-off:** Naive Bayes runs locally in-process with zero per-call API cost and zero data egress to third-party APIs. The LLM run made **1,065** external API requests (769 test + 200 validation + 96 local probes). In latency- or privacy-sensitive deployments a hybrid cascade (cheap NB filter + LLM review for uncertain cases) is a natural engineering alternative.
+4. **Cost and operational trade-off:** Naive Bayes runs locally in-process with zero per-call API cost and zero data egress to third-party APIs. The LLM run made **1,065** external API requests (769 test + 200 validation + 96 local probes), consuming **239,474 prompt + 11,715 completion tokens (~251k total)** — just **224.6 input and 11.0 output tokens per message on average**. In latency- or privacy-sensitive deployments a hybrid cascade (cheap NB filter + LLM review for uncertain cases) is a natural engineering alternative.
+
+### Error anatomy of the UCI false positives (executed offline on local cache)
+
+Computed deterministically from `llm_cache.jsonl` by `scripts/analyze_llm_fp.py` (**0 extra API calls**; reproducible JSON in `results/llm_fp_analysis.json`). Manual content categories are stored by positional `test_index` in the seed-42 test split so explicit raw strings are not republished.
+
+| Manual FP category (all UCI label = ham) | Typical content | FP @ 0.5 | Share of 50 FPs | FP @ 5/6 |
+|---|---|---:|---:|---:|
+| Romantic / sexual interpersonal | Personal flirting, dating, explicit sexual chat between individuals | **23** | **46%** | **23** |
+| Chain-letter / greeting forwards | "Send to your valued friends or lose your luck", festival/quote mass forwards | **12** | **24%** | **12** |
+| Context-free personal / non-English | Short replies without thread context, romanised Tamil/Malayalam/Bengali messages | 12 | 24% | 4 |
+| Finance-keyword personal mentions | Personal transfer notes mentioning "account details" or "dollars" | 3 | 6% | 2 |
+| **Total** | | **50** | **100%** | **41** |
+
+- **Why NB avoids all 50:** On these exact 50 items, NB's median predicted spam probability is **2.6 × 10⁻⁶** (0.00026%). UCI's ham training pool already contains many romantic texts and greeting forwards, so NB learns UCI's empirical label convention — a strength in-domain that becomes a liability out-of-domain (Section 3).
+- **Why 0.91 works mechanically on FP count but hurts recall:** **35 of the 50 FPs (70%)** have `p >= 0.85`, and 32 sit at `p = 0.85` alone. Moving threshold from 5/6 to 0.91 removes 36 FPs (the `0.85` and `0.90` buckets) but simultaneously removes 13 spam TPs from those same buckets.
+
+**Selected LLM probability buckets on UCI test (n = 769; all 17 buckets in `llm_fp_analysis.json`):**
+
+| LLM stated `spam_probability` | Messages in bucket | Actual spam | Empirical spam rate |
+|---:|---:|---:|---:|
+| 0.02 | 253 | 0 | 0.0% |
+| 0.05 | 279 | 2 | 0.72% |
+| 0.15 | 59 | 0 | 0.0% |
+| 0.35 | 32 | 2 | 6.25% |
+| 0.55 | 9 | 2 | 22.2% |
+| **0.85** | **40** | **8** | **20.0%** |
+| 0.90 | 9 | 5 | 55.6% |
+| 0.97 | 34 | 31 | 91.2% |
+
+The model's verbalised `0.85` bucket is empirically 20% spam on this dataset — direct evidence of coarse, non-calibrated confidence estimates (and near-zero separation between `0.35` and `0.85` buckets: 6.25% vs 20.0%).
+
+### Testing the corrected label hypothesis: prompt ablation (script ready, live run pending)
+
+Because error inspection shows prompt v2 penalises interpersonal/chain-forward content that UCI labels ham while under-penalising non-deceptive commercial promos, we provide `scripts/run_prompt_ablation.py` (`prompt_version = llm-triage-v3-ucilabel`) that states an explicit label convention covering both directions. It uses a **separate cache file** (`results/llm_ablation_cache.jsonl`, gitignored) so v2 results are never overwritten, and automatically writes a side-by-side v2 vs v3 comparison into `results/llm_ablation_metrics.json`.
+
+> **Leakage / interpretation discipline:** v3's prompt wording was authored *after* inspecting v2's UCI error patterns. Therefore v3's UCI test score is an **exploratory post-hoc ablation, NOT an untouched held-out test result**. We report it alongside validation and local probes and label it explicitly as prompt-sensitivity analysis.
 
 ---
 
@@ -117,8 +153,10 @@ Binary model pickles are excluded via `.gitignore`. On first run, `python app.py
 
 | Baseline | Script | Status |
 |---|---|---|
-| Classical TF-IDF + NB, GD logistic, baselines | `scripts/run_experiments.py` | **Executed & verified** (seed 42, local run + pytest 19/19 + GitHub Actions CI green). |
+| Classical TF-IDF + NB, GD logistic, baselines | `scripts/run_experiments.py` | **Executed & verified** (seed 42, local run + pytest 22/22 + GitHub Actions CI green). |
 | Zero-shot LLM (`deepseek-flash`) | `scripts/run_llm_baseline.py` | **Executed & verified** on full UCI test (n=769), 200 validation, and 96 local probes via official API (0 parse failures). `results/llm_metrics.json` committed. |
+| LLM FP error anatomy (offline) | `scripts/analyze_llm_fp.py` | **Executed & verified** from local `llm_cache.jsonl` (0 API calls). Output `results/llm_fp_analysis.json` committed. |
+| Label-aligned prompt ablation (v3) | `scripts/run_prompt_ablation.py` | Script complete and unit-tested with mocked transports. **Live API run not yet executed** — run locally to test whether explicit label alignment closes the UCI FP gap. |
 | Sentence embeddings + logistic regression | `scripts/run_embedding_baseline.py` | Script provided; evaluation logic unit-tested. **Live transformer inference not yet executed** (run locally — downloads ~90 MB model from Hugging Face on first run). |
 
 ### Reproduce or extend the LLM run yourself
@@ -140,6 +178,13 @@ python scripts/run_llm_baseline.py --limit 60 --val-size 60
 
 # Full run (reuses disk cache so overlapping items are never billed twice; pass --thinking to test CoT mode)
 python scripts/run_llm_baseline.py --val-size 200
+
+# Reproduce the offline FP error-anatomy analysis from your local cache (0 API calls)
+python scripts/analyze_llm_fp.py
+
+# Run the v3 label-aligned prompt ablation (uses a SEPARATE cache; smoke test first, then full test ~769 calls)
+python scripts/run_prompt_ablation.py --limit 60 --val-size 60
+python scripts/run_prompt_ablation.py --val-size 200
 ```
 
 ---
@@ -163,18 +208,21 @@ sms-triage-eval/
 ├── results/
 │   ├── metrics.json                   # Verified classical benchmark results (seed 42)
 │   ├── llm_metrics.json               # Verified live LLM API results (deepseek-flash, full test)
+│   ├── llm_fp_analysis.json           # Verified offline error anatomy of the 50 UCI false positives
 │   └── *.csv                          # CV grid, learning-rate sweep, validation threshold sweep
 ├── scripts/
 │   ├── download_data.py               # Downloads official UCI archive, verifies counts & SHA-256
 │   ├── run_experiments.py             # Reproducible classical benchmark, CV, bootstrap, figures
+│   ├── analyze_llm_fp.py              # Offline FP category / calibration analysis from local cache
 │   ├── run_embedding_baseline.py      # Sentence-embedding baseline on identical split
-│   └── run_llm_baseline.py            # Zero-shot LLM API baseline with cache + retries + JSON validation
+│   ├── run_llm_baseline.py            # Zero-shot LLM API baseline with cache + retries + JSON validation
+│   └── run_prompt_ablation.py         # Label-aligned prompt v3 ablation (separate cache & output)
 ├── src/triage/
 │   ├── data.py                        # Loading, punctuation-normalised dedup, exact integer stratified splits
 │   ├── features.py                    # TF-IDF FeatureUnion (word 1–2 gram + char_wb 3–5 gram)
 │   ├── models.py                      # NB pipeline, full-batch GD logistic unit, baselines, log-odds explanation
 │   └── evaluate.py                    # Macro-F1, asymmetric cost, threshold selection, bootstrap CI, slices
-└── tests/                             # 19 offline unit tests (verified locally and in GitHub Actions CI)
+└── tests/                             # 22 offline unit tests (verified locally and in GitHub Actions CI)
 ```
 
 ## Reproducibility and Leakage Controls
@@ -183,9 +231,9 @@ sms-triage-eval/
 - **LLM run hygiene:** prompt version and thinking flag are part of cache keys; malformed/out-of-range outputs retried then counted in `n_parse_failures` (0 in reported run); API keys never written to outputs (`results/llm_metrics.json` contains no credentials).
 
 ## Limitations
-1. **Corpus age and label semantics:** UCI labels `spam` as a mixture of scams and ordinary commercial ads from the pre-smartphone era; an LLM instructed to flag scams will naturally disagree on borderline commercial promos.
+1. **Corpus age and label semantics:** UCI labels `spam` as a mixture of scams and ordinary commercial ads while labelling romantic chats and chain forwards as `ham`. Verified error analysis shows the zero-shot LLM disagrees on *both* sides (flagging romantic/chain ham as spam, missing non-deceptive promos that UCI labels spam).
 2. **Synthetic LLM-authored probes:** The 96 local probes were written with LLM assistance and are not real user SMS. Perfect LLM scores on them may overstate real-world performance (shared generator/tester priors) and should not be quoted without this caveat.
-3. **Unmeasured cost ratio & uncalibrated scores:** 5:1 is a scenario assumption, not measured business loss. Both NB TF-IDF probabilities and LLM self-reported probabilities are uncalibrated; Platt/isotonic calibration is natural future work.
+3. **Unmeasured cost ratio & uncalibrated scores:** 5:1 is a scenario assumption, not measured business loss. Both NB TF-IDF probabilities and LLM self-reported probabilities are uncalibrated; post-hoc calibration (Platt/isotonic) can improve probability quality (Brier/log-loss) but, as shown above, cannot by itself reorder overlapping FP/FN clusters.
 4. **No sender or URL features:** Text-only classification; real spam defense uses sender reputation and URL/domain signals.
 
 ## Origin and AI Disclosure
