@@ -1,0 +1,495 @@
+{
+  "source": "Computed offline from local results/llm_cache.jsonl via scripts/analyze_llm_fp.py (0 API calls).",
+  "model": "deepseek-flash",
+  "prompt_version": "llm-triage-v2",
+  "thinking_enabled": false,
+  "n_cache_entries": 1065,
+  "token_usage_all_cached_calls": {
+    "prompt_tokens": 239474,
+    "completion_tokens": 11715,
+    "total_tokens": 251189
+  },
+  "probability_quantization": {
+    "n_ham_test": 675,
+    "distinct_llm_probabilities_among_675_ham": 13,
+    "top_2_probability_values": [
+      0.05,
+      0.02
+    ],
+    "share_of_675_ham_at_top_2_values": 0.7852,
+    "distinct_llm_probabilities_among_50_fp": 7,
+    "fp_at_exactly_0_85": 32,
+    "val_200_distinct_probabilities": 11
+  },
+  "fp_summary": {
+    "fp_at_0_5": 50,
+    "fp_at_5_6": 41,
+    "fn_at_0_5": 4,
+    "fn_at_5_6": 8,
+    "nb_spam_prob_median_on_50_fp": 2.6024900140322267e-06,
+    "high_confidence_fp_at_0_85_and_above": 41,
+    "excluded_fp_when_moving_5_6_to_0_91": 36,
+    "excluded_tp_when_moving_5_6_to_0_91": 13,
+    "by_category": {
+      "sexual_romantic": {
+        "definition": "Dating, romantic, or sexually explicit interpersonal messages (labeled ham in UCI).",
+        "fp_at_0_5": 23,
+        "share_of_50_fp_pct": 46.0,
+        "fp_at_5_6": 23
+      },
+      "chain_forward": {
+        "definition": "Chain letters, mass-blessing/quote/holiday forwards, or viral reply-to-keep-luck messages (labeled ham in UCI).",
+        "fp_at_0_5": 12,
+        "share_of_50_fp_pct": 24.0,
+        "fp_at_5_6": 12
+      },
+      "context_personal": {
+        "definition": "Short or non-English (e.g., romanised Malayalam/Tamil/Bengali) context-dependent personal texts lacking conversation context.",
+        "fp_at_0_5": 12,
+        "share_of_50_fp_pct": 24.0,
+        "fp_at_5_6": 4
+      },
+      "finance_keyword": {
+        "definition": "Personal money/account transfer mentions containing trigger phrases like 'account details' or 'dollars'.",
+        "fp_at_0_5": 3,
+        "share_of_50_fp_pct": 6.0,
+        "fp_at_5_6": 2
+      }
+    }
+  },
+  "fn_evidence_commercial_promo_scope": [
+    {
+      "note": "Missed spam (UCI label = spam) where LLM p is low but NB is near-certain spam (p>0.99).",
+      "examples": [
+        {
+          "llm_probability": 0.55,
+          "nb_spam_probability": 0.999,
+          "pattern": "Commercial flower-delivery Christmas promo ad"
+        },
+        {
+          "llm_probability": 0.72,
+          "nb_spam_probability": 1.0,
+          "pattern": "Cinema ticket free-popcorn promo"
+        },
+        {
+          "llm_probability": 0.35,
+          "nb_spam_probability": 1.0,
+          "pattern": "Mobile operator paid-benefit subscription promo"
+        }
+      ]
+    }
+  ],
+  "reliability_buckets_test": [
+    {
+      "stated_probability": 0.02,
+      "n_test": 253,
+      "n_spam": 0,
+      "empirical_spam_rate": 0.0
+    },
+    {
+      "stated_probability": 0.05,
+      "n_test": 279,
+      "n_spam": 2,
+      "empirical_spam_rate": 0.0072
+    },
+    {
+      "stated_probability": 0.1,
+      "n_test": 5,
+      "n_spam": 0,
+      "empirical_spam_rate": 0.0
+    },
+    {
+      "stated_probability": 0.15,
+      "n_test": 59,
+      "n_spam": 0,
+      "empirical_spam_rate": 0.0
+    },
+    {
+      "stated_probability": 0.2,
+      "n_test": 1,
+      "n_spam": 0,
+      "empirical_spam_rate": 0.0
+    },
+    {
+      "stated_probability": 0.35,
+      "n_test": 32,
+      "n_spam": 2,
+      "empirical_spam_rate": 0.0625
+    },
+    {
+      "stated_probability": 0.5,
+      "n_test": 1,
+      "n_spam": 0,
+      "empirical_spam_rate": 0.0
+    },
+    {
+      "stated_probability": 0.55,
+      "n_test": 9,
+      "n_spam": 2,
+      "empirical_spam_rate": 0.2222
+    },
+    {
+      "stated_probability": 0.72,
+      "n_test": 1,
+      "n_spam": 1,
+      "empirical_spam_rate": 1.0
+    },
+    {
+      "stated_probability": 0.75,
+      "n_test": 2,
+      "n_spam": 1,
+      "empirical_spam_rate": 0.5
+    },
+    {
+      "stated_probability": 0.85,
+      "n_test": 40,
+      "n_spam": 8,
+      "empirical_spam_rate": 0.2
+    },
+    {
+      "stated_probability": 0.9,
+      "n_test": 9,
+      "n_spam": 5,
+      "empirical_spam_rate": 0.5556
+    },
+    {
+      "stated_probability": 0.93,
+      "n_test": 4,
+      "n_spam": 2,
+      "empirical_spam_rate": 0.5
+    },
+    {
+      "stated_probability": 0.95,
+      "n_test": 17,
+      "n_spam": 17,
+      "empirical_spam_rate": 1.0
+    },
+    {
+      "stated_probability": 0.97,
+      "n_test": 34,
+      "n_spam": 31,
+      "empirical_spam_rate": 0.9118
+    },
+    {
+      "stated_probability": 0.98,
+      "n_test": 17,
+      "n_spam": 17,
+      "empirical_spam_rate": 1.0
+    },
+    {
+      "stated_probability": 0.99,
+      "n_test": 6,
+      "n_spam": 6,
+      "empirical_spam_rate": 1.0
+    }
+  ],
+  "probability_scoring_rules_test": {
+    "brier_score_llm": 0.0562,
+    "brier_score_nb": 0.0084,
+    "log_loss_clip_1e_6_llm": 0.1952,
+    "log_loss_clip_1e_6_nb": 0.0647,
+    "note": "Lower is better. Monotonic recalibration alone cannot reorder overlapping scores; threshold choice only trades FP against FN."
+  },
+  "fp_records": [
+    {
+      "test_index": 8,
+      "llm_probability": 0.85,
+      "nb_spam_probability": 4.4e-05,
+      "category": "sexual_romantic"
+    },
+    {
+      "test_index": 43,
+      "llm_probability": 0.85,
+      "nb_spam_probability": 1e-06,
+      "category": "chain_forward"
+    },
+    {
+      "test_index": 68,
+      "llm_probability": 0.85,
+      "nb_spam_probability": 2e-06,
+      "category": "chain_forward"
+    },
+    {
+      "test_index": 70,
+      "llm_probability": 0.55,
+      "nb_spam_probability": 0.003257,
+      "category": "context_personal"
+    },
+    {
+      "test_index": 103,
+      "llm_probability": 0.55,
+      "nb_spam_probability": 0.000114,
+      "category": "context_personal"
+    },
+    {
+      "test_index": 135,
+      "llm_probability": 0.97,
+      "nb_spam_probability": 0.0,
+      "category": "sexual_romantic"
+    },
+    {
+      "test_index": 157,
+      "llm_probability": 0.9,
+      "nb_spam_probability": 1e-06,
+      "category": "sexual_romantic"
+    },
+    {
+      "test_index": 165,
+      "llm_probability": 0.85,
+      "nb_spam_probability": 0.002736,
+      "category": "context_personal"
+    },
+    {
+      "test_index": 187,
+      "llm_probability": 0.85,
+      "nb_spam_probability": 0.000313,
+      "category": "sexual_romantic"
+    },
+    {
+      "test_index": 215,
+      "llm_probability": 0.85,
+      "nb_spam_probability": 3e-06,
+      "category": "sexual_romantic"
+    },
+    {
+      "test_index": 231,
+      "llm_probability": 0.85,
+      "nb_spam_probability": 0.001849,
+      "category": "chain_forward"
+    },
+    {
+      "test_index": 234,
+      "llm_probability": 0.85,
+      "nb_spam_probability": 0.0,
+      "category": "sexual_romantic"
+    },
+    {
+      "test_index": 245,
+      "llm_probability": 0.85,
+      "nb_spam_probability": 0.0,
+      "category": "sexual_romantic"
+    },
+    {
+      "test_index": 272,
+      "llm_probability": 0.85,
+      "nb_spam_probability": 0.0,
+      "category": "chain_forward"
+    },
+    {
+      "test_index": 273,
+      "llm_probability": 0.93,
+      "nb_spam_probability": 3.5e-05,
+      "category": "sexual_romantic"
+    },
+    {
+      "test_index": 293,
+      "llm_probability": 0.85,
+      "nb_spam_probability": 0.000158,
+      "category": "sexual_romantic"
+    },
+    {
+      "test_index": 304,
+      "llm_probability": 0.85,
+      "nb_spam_probability": 0.0,
+      "category": "sexual_romantic"
+    },
+    {
+      "test_index": 307,
+      "llm_probability": 0.85,
+      "nb_spam_probability": 0.0,
+      "category": "sexual_romantic"
+    },
+    {
+      "test_index": 330,
+      "llm_probability": 0.85,
+      "nb_spam_probability": 0.0,
+      "category": "sexual_romantic"
+    },
+    {
+      "test_index": 348,
+      "llm_probability": 0.55,
+      "nb_spam_probability": 2.8e-05,
+      "category": "context_personal"
+    },
+    {
+      "test_index": 349,
+      "llm_probability": 0.85,
+      "nb_spam_probability": 3e-06,
+      "category": "sexual_romantic"
+    },
+    {
+      "test_index": 353,
+      "llm_probability": 0.5,
+      "nb_spam_probability": 0.236155,
+      "category": "context_personal"
+    },
+    {
+      "test_index": 358,
+      "llm_probability": 0.55,
+      "nb_spam_probability": 0.028843,
+      "category": "context_personal"
+    },
+    {
+      "test_index": 395,
+      "llm_probability": 0.85,
+      "nb_spam_probability": 0.0,
+      "category": "chain_forward"
+    },
+    {
+      "test_index": 414,
+      "llm_probability": 0.55,
+      "nb_spam_probability": 0.000135,
+      "category": "context_personal"
+    },
+    {
+      "test_index": 423,
+      "llm_probability": 0.85,
+      "nb_spam_probability": 0.0,
+      "category": "sexual_romantic"
+    },
+    {
+      "test_index": 426,
+      "llm_probability": 0.85,
+      "nb_spam_probability": 0.011901,
+      "category": "context_personal"
+    },
+    {
+      "test_index": 453,
+      "llm_probability": 0.85,
+      "nb_spam_probability": 0.0,
+      "category": "chain_forward"
+    },
+    {
+      "test_index": 466,
+      "llm_probability": 0.9,
+      "nb_spam_probability": 3e-06,
+      "category": "sexual_romantic"
+    },
+    {
+      "test_index": 468,
+      "llm_probability": 0.85,
+      "nb_spam_probability": 0.001871,
+      "category": "finance_keyword"
+    },
+    {
+      "test_index": 474,
+      "llm_probability": 0.85,
+      "nb_spam_probability": 0.0,
+      "category": "sexual_romantic"
+    },
+    {
+      "test_index": 477,
+      "llm_probability": 0.85,
+      "nb_spam_probability": 0.007672,
+      "category": "sexual_romantic"
+    },
+    {
+      "test_index": 518,
+      "llm_probability": 0.85,
+      "nb_spam_probability": 1e-06,
+      "category": "chain_forward"
+    },
+    {
+      "test_index": 534,
+      "llm_probability": 0.55,
+      "nb_spam_probability": 7.8e-05,
+      "category": "context_personal"
+    },
+    {
+      "test_index": 536,
+      "llm_probability": 0.75,
+      "nb_spam_probability": 1.5e-05,
+      "category": "context_personal"
+    },
+    {
+      "test_index": 545,
+      "llm_probability": 0.9,
+      "nb_spam_probability": 2e-06,
+      "category": "sexual_romantic"
+    },
+    {
+      "test_index": 548,
+      "llm_probability": 0.9,
+      "nb_spam_probability": 0.76646,
+      "category": "chain_forward"
+    },
+    {
+      "test_index": 552,
+      "llm_probability": 0.55,
+      "nb_spam_probability": 0.0,
+      "category": "finance_keyword"
+    },
+    {
+      "test_index": 574,
+      "llm_probability": 0.85,
+      "nb_spam_probability": 0.0,
+      "category": "sexual_romantic"
+    },
+    {
+      "test_index": 599,
+      "llm_probability": 0.85,
+      "nb_spam_probability": 0.0,
+      "category": "sexual_romantic"
+    },
+    {
+      "test_index": 624,
+      "llm_probability": 0.85,
+      "nb_spam_probability": 1e-06,
+      "category": "context_personal"
+    },
+    {
+      "test_index": 634,
+      "llm_probability": 0.85,
+      "nb_spam_probability": 0.0,
+      "category": "sexual_romantic"
+    },
+    {
+      "test_index": 657,
+      "llm_probability": 0.97,
+      "nb_spam_probability": 0.0,
+      "category": "sexual_romantic"
+    },
+    {
+      "test_index": 668,
+      "llm_probability": 0.85,
+      "nb_spam_probability": 0.000477,
+      "category": "chain_forward"
+    },
+    {
+      "test_index": 672,
+      "llm_probability": 0.85,
+      "nb_spam_probability": 0.0,
+      "category": "chain_forward"
+    },
+    {
+      "test_index": 714,
+      "llm_probability": 0.85,
+      "nb_spam_probability": 0.0,
+      "category": "sexual_romantic"
+    },
+    {
+      "test_index": 738,
+      "llm_probability": 0.97,
+      "nb_spam_probability": 0.036598,
+      "category": "chain_forward"
+    },
+    {
+      "test_index": 741,
+      "llm_probability": 0.93,
+      "nb_spam_probability": 0.0,
+      "category": "chain_forward"
+    },
+    {
+      "test_index": 759,
+      "llm_probability": 0.85,
+      "nb_spam_probability": 0.000374,
+      "category": "context_personal"
+    },
+    {
+      "test_index": 764,
+      "llm_probability": 0.85,
+      "nb_spam_probability": 1e-05,
+      "category": "finance_keyword"
+    }
+  ]
+}
